@@ -1,15 +1,32 @@
 // src/pages/SettingsPage.jsx
 import { useState } from 'react';
 import { useAuth } from '../hooks/useAuth';
+import { useCompanies } from '../hooks/useCompanies';
 import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '../firebase/config';
-import { Settings, User, Shield, Info, CheckCircle } from 'lucide-react';
+import { Settings, User, Shield, Info, CheckCircle, Building2, Plus, Trash2 } from 'lucide-react';
 
 export default function SettingsPage() {
     const { user, userRole } = useAuth();
+    const { companies, addCompany, deleteCompany } = useCompanies();
     const [saved, setSaved] = useState(false);
     const [role, setRole] = useState(userRole || 'staff');
     const [saving, setSaving] = useState(false);
+    const [newCompanyName, setNewCompanyName] = useState('');
+    const [addingCompany, setAddingCompany] = useState(false);
+
+    const handleAddCompany = async (e) => {
+        e.preventDefault();
+        if (!newCompanyName.trim()) return;
+        setAddingCompany(true);
+        try {
+            await addCompany(newCompanyName);
+            setNewCompanyName('');
+        } catch (err) {
+            alert('Failed to add company: ' + err.message);
+        }
+        setAddingCompany(false);
+    };
 
     const handleSaveRole = async () => {
         if (!user) return;
@@ -86,6 +103,52 @@ export default function SettingsPage() {
                     </div>
                 </div>
             )}
+
+            {/* Company Management */}
+            <div className="card p-6">
+                <div className="flex items-center gap-2 mb-5">
+                    <Building2 className="w-5 h-5 text-teal-600" />
+                    <h2 className="font-semibold font-heading text-slate-800">Company Management</h2>
+                </div>
+                <div className="space-y-4">
+                    <form onSubmit={handleAddCompany} className="flex gap-2">
+                        <input
+                            type="text"
+                            value={newCompanyName}
+                            onChange={(e) => setNewCompanyName(e.target.value)}
+                            placeholder="Add new company name"
+                            className="input-field flex-1"
+                        />
+                        <button type="submit" disabled={addingCompany || !newCompanyName.trim()} className="btn-primary whitespace-nowrap">
+                            <Plus className="w-4 h-4" />
+                            {addingCompany ? 'Adding…' : 'Add'}
+                        </button>
+                    </form>
+                    
+                    <div className="mt-4 max-h-48 overflow-y-auto space-y-2">
+                        {companies.length === 0 ? (
+                            <p className="text-sm text-slate-500 text-center py-4">No companies added yet.</p>
+                        ) : (
+                            companies.map(company => (
+                                <div key={company.id} className="flex items-center justify-between p-3 bg-slate-50 rounded-lg border border-slate-100">
+                                    <span className="text-sm font-medium text-slate-700">{company.name}</span>
+                                    <button
+                                        onClick={() => {
+                                            if (window.confirm(`Delete company "${company.name}"?`)) {
+                                                deleteCompany(company.id);
+                                            }
+                                        }}
+                                        className="p-1.5 text-red-500 hover:bg-red-50 rounded-md transition-colors"
+                                        title="Delete company"
+                                    >
+                                        <Trash2 className="w-4 h-4" />
+                                    </button>
+                                </div>
+                            ))
+                        )}
+                    </div>
+                </div>
+            </div>
 
             {/* About */}
             <div className="card p-6">

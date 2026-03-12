@@ -11,7 +11,7 @@ export const LAB_TESTS = [
     },
     {
         id: 'height_weight_bmi',
-        label: 'Height, Weight, BMI',
+        label: 'Vital Signs (BMI / SpO2)',
         group: null,
         type: 'text',
     },

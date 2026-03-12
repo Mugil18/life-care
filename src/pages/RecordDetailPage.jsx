@@ -118,7 +118,7 @@ export default function RecordDetailPage() {
                     </button>
                     <div>
                         <h1 className="text-2xl font-bold font-heading text-slate-900">{record.name}</h1>
-                        <p className="text-slate-500 text-sm">Badge: <span className="font-mono">{record.badge}</span> · {record.date}</p>
+                        <p className="text-slate-500 text-sm">Employee ID: <span className="font-mono">{record.badge}</span> · {record.date}</p>
                     </div>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -149,11 +149,13 @@ export default function RecordDetailPage() {
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
                     {[
                         { label: 'Full Name', value: record.name },
-                        { label: 'Badge No.', value: record.badge },
+                        { label: 'Employee ID', value: record.badge },
                         { label: 'Date', value: record.date },
+                        { label: 'Employee\'s Company Name', value: record.company || '—' },
                         { label: 'Age', value: record.age ? `${record.age} years` : '—' },
                         { label: 'Job', value: record.jobDescription || '—' },
                         { label: 'Nationality', value: record.nationality || '—' },
+                        { label: 'Certificate No.', value: record.certificateNumber || '—' },
                     ].map(({ label, value }) => (
                         <div key={label}>
                             <p className="text-xs text-slate-400 mb-0.5">{label}</p>

@@ -144,11 +144,9 @@ export default function DashboardPage() {
             </div>
 
             {/* KPI Cards */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <KpiCard label="Total Records" value={kpis.total} icon={Users} color="bg-teal-600" />
-                <KpiCard label="Abnormal Flags" value={kpis.abnormal} icon={AlertTriangle} color="bg-red-500" />
                 <KpiCard label="This Month" value={kpis.monthly} icon={Calendar} color="bg-blue-500" />
-                <KpiCard label="Today's Entries" value={kpis.todayCount} icon={TrendingUp} color="bg-purple-500" />
             </div>
 
             {/* Records Table */}
@@ -160,7 +158,7 @@ export default function DashboardPage() {
                         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                         <input
                             type="text"
-                            placeholder="Search name, badge, job…"
+                            placeholder="Search name, ID, job…"
                             value={search}
                             onChange={(e) => { setSearch(e.target.value); setPage(1); }}
                             className="input-field pl-9"
@@ -177,7 +175,7 @@ export default function DashboardPage() {
                                     Employee Name <SortIcon field="name" />
                                 </th>
                                 <th className="px-4 py-3 text-left cursor-pointer" onClick={() => toggleSort('badge')}>
-                                    Badge <SortIcon field="badge" />
+                                    Employee ID <SortIcon field="badge" />
                                 </th>
                                 <th className="px-4 py-3 text-left cursor-pointer" onClick={() => toggleSort('age')}>
                                     Age <SortIcon field="age" />
@@ -185,10 +183,6 @@ export default function DashboardPage() {
                                 <th className="px-4 py-3 text-left cursor-pointer" onClick={() => toggleSort('date')}>
                                     Date <SortIcon field="date" />
                                 </th>
-                                <th className="px-4 py-3 text-left cursor-pointer" onClick={() => toggleSort('abnormal')}>
-                                    Abnormal <SortIcon field="abnormal" />
-                                </th>
-                                <th className="px-4 py-3 text-left">Status</th>
                                 <th className="px-4 py-3 text-right">Actions</th>
                             </tr>
                         </thead>
@@ -218,16 +212,6 @@ export default function DashboardPage() {
                                             <td className="px-4 py-3 text-slate-500 font-mono text-xs">{record.badge}</td>
                                             <td className="px-4 py-3 text-slate-600">{record.age}</td>
                                             <td className="px-4 py-3 text-slate-500">{record.date}</td>
-                                            <td className="px-4 py-3">
-                                                {abnCount > 0 ? (
-                                                    <span className="text-red-600 font-semibold">{abnCount}</span>
-                                                ) : (
-                                                    <span className="text-green-600">0</span>
-                                                )}
-                                            </td>
-                                            <td className="px-4 py-3">
-                                                <StatusBadge status={status} />
-                                            </td>
                                             <td className="px-4 py-3">
                                                 <div className="flex items-center justify-end gap-1">
                                                     <button

@@ -14,10 +14,10 @@ const STATUS_COLORS = { normal: '#22c55e', abnormal: '#ef4444', pending: '#94a3b
 
 function exportCSV(records) {
     if (!records.length) return;
-    const headers = ['Name', 'Badge', 'Age', 'Date', 'Job', 'Nationality',
+    const headers = ['Name', 'Employee ID', 'Employee\'s Company Name', 'Age', 'Date', 'Job', 'Nationality',
         ...LAB_TESTS.map((t) => t.label), 'Comments'];
     const rows = records.map((r) => [
-        r.name, r.badge, r.age, r.date, r.jobDescription, r.nationality,
+        r.name, r.badge, r.company || '', r.age, r.date, r.jobDescription, r.nationality,
         ...LAB_TESTS.map((t) => r.results?.[t.id] || ''),
         r.comments || '',
     ]);

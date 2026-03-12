@@ -4,6 +4,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { ArrowLeft, Save, FileDown, AlertCircle } from 'lucide-react';
 import { useRecords } from '../hooks/useRecords';
+import { useCompanies } from '../hooks/useCompanies';
 import { LAB_TESTS, LAB_GROUPS } from '../config/labTests';
 import { getStatus } from '../utils/getStatus';
 import StatusBadge from '../components/StatusBadge';
@@ -21,6 +22,7 @@ export default function RecordFormPage() {
     const isEdit = Boolean(id);
     const navigate = useNavigate();
     const { addRecord, updateRecord, getRecord } = useRecords();
+    const { companies } = useCompanies();
     const [loadingRecord, setLoadingRecord] = useState(isEdit);
     const [saving, setSaving] = useState(false);
     const [saveError, setSaveError] = useState('');
@@ -32,7 +34,7 @@ export default function RecordFormPage() {
         reset,
         watch,
         formState: { errors },
-    } = useForm({ defaultValues: { results: {}, date: new Date().toISOString().split('T')[0] } });
+    } = useForm({ defaultValues: { badge: `LC-${Date.now().toString().slice(-6)}`, certificateNumber: `CERT-${Date.now().toString().slice(-6)}`, results: {}, date: new Date().toISOString().split('T')[0], logoSelection: 'default', fitnessStatus: 'fit', doctorSelection: 'default' } });
 
     const watchedResults = watch('results');
 
@@ -47,11 +49,16 @@ export default function RecordFormPage() {
                     reset({
                         name: rec.name,
                         badge: rec.badge,
+                        certificateNumber: rec.certificateNumber,
+                        company: rec.company,
                         age: rec.age,
                         jobDescription: rec.jobDescription,
                         nationality: rec.nationality,
                         date: rec.date,
                         comments: rec.comments,
+                        logoSelection: rec.logoSelection || 'default',
+                        fitnessStatus: rec.fitnessStatus || 'fit',
+                        doctorSelection: rec.doctorSelection || 'default',
                         results: rec.results || {},
                     });
                     setLiveValues(rec.results || {});
@@ -68,11 +75,16 @@ export default function RecordFormPage() {
             const payload = {
                 name: data.name,
                 badge: data.badge,
+                certificateNumber: data.certificateNumber || '',
+                company: data.company || '',
                 age: Number(data.age),
                 jobDescription: data.jobDescription,
                 nationality: data.nationality,
                 date: data.date,
                 comments: data.comments || '',
+                logoSelection: data.logoSelection || 'default',
+                fitnessStatus: data.fitnessStatus || 'fit',
+                doctorSelection: data.doctorSelection || 'default',
                 results: data.results || {},
             };
             if (isEdit) {
@@ -208,13 +220,33 @@ export default function RecordFormPage() {
                             {errors.name && <p className="text-red-500 text-xs mt-1">{errors.name.message}</p>}
                         </div>
                         <div>
-                            <label className="label">Badge / Employee No. <span className="text-red-500">*</span></label>
+                            <label className="label">Employee ID <span className="text-red-500">*</span></label>
                             <input
-                                {...register('badge', { required: 'Badge is required' })}
+                                {...register('badge', { required: 'Employee ID is required' })}
                                 className={`input-field ${errors.badge ? 'border-red-400' : ''}`}
                                 placeholder="e.g. LC-1234"
                             />
                             {errors.badge && <p className="text-red-500 text-xs mt-1">{errors.badge.message}</p>}
+                        </div>
+                        <div>
+                            <label className="label">Certificate Number</label>
+                            <input
+                                {...register('certificateNumber')}
+                                className="input-field"
+                                placeholder="e.g. CERT-123456"
+                            />
+                        </div>
+                        <div>
+                            <label className="label">Employee's Company Name</label>
+                            <select
+                                {...register('company')}
+                                className="input-field"
+                            >
+                                <option value="">Select company…</option>
+                                {companies?.map((c) => (
+                                    <option key={c.id} value={c.name}>{c.name}</option>
+                                ))}
+                            </select>
                         </div>
                         <div>
                             <label className="label">Check-up Date <span className="text-red-500">*</span></label>
@@ -253,6 +285,20 @@ export default function RecordFormPage() {
                                 ))}
                             </select>
                         </div>
+                        <div>
+                            <label className="label">Logo for PDF Header</label>
+                            <select {...register('logoSelection')} className="input-field">
+                                <option value="default">Default Left/Right Logos</option>
+                                <option value="full">Full Professional Logo</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label className="label">Signing Doctor</label>
+                            <select {...register('doctorSelection')} className="input-field">
+                                <option value="default">Default Doctor</option>
+                                <option value="nabil">Dr. Nabil</option>
+                            </select>
+                        </div>
                     </div>
                 </div>
 
@@ -286,8 +332,33 @@ export default function RecordFormPage() {
                 <div className="card p-6">
                     <div className="flex items-center gap-2 mb-4">
                         <span className="w-6 h-6 bg-teal-600 text-white text-xs rounded-full flex items-center justify-center font-bold">3</span>
-                        <h2 className="text-base font-semibold font-heading text-slate-800">Comments / Recommendation</h2>
+                        <h2 className="text-base font-semibold font-heading text-slate-800">Final Assessment & Comments</h2>
                     </div>
+
+                    <div className="mb-6 p-4 bg-slate-50 rounded-xl border border-slate-200">
+                        <label className="label mb-3 block opacity-70">Medical Fitness Status</label>
+                        <div className="flex gap-6">
+                            <label className="flex items-center gap-2 cursor-pointer group">
+                                <input
+                                    {...register('fitnessStatus')}
+                                    type="radio"
+                                    value="fit"
+                                    className="w-4 h-4 text-teal-600 focus:ring-teal-500 border-slate-300"
+                                />
+                                <span className="text-sm font-medium text-slate-700 group-hover:text-teal-700 transition-colors">FIT / لائق</span>
+                            </label>
+                            <label className="flex items-center gap-2 cursor-pointer group">
+                                <input
+                                    {...register('fitnessStatus')}
+                                    type="radio"
+                                    value="unfit"
+                                    className="w-4 h-4 text-red-600 focus:ring-red-500 border-slate-300"
+                                />
+                                <span className="text-sm font-medium text-slate-700 group-hover:text-red-700 transition-colors">UNFIT / غير لائق</span>
+                            </label>
+                        </div>
+                    </div>
+
                     <textarea
                         {...register('comments')}
                         rows={4}

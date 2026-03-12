@@ -133,9 +133,13 @@ export default function SettingsPage() {
                                 <div key={company.id} className="flex items-center justify-between p-3 bg-slate-50 rounded-lg border border-slate-100">
                                     <span className="text-sm font-medium text-slate-700">{company.name}</span>
                                     <button
-                                        onClick={() => {
+                                        onClick={async () => {
                                             if (window.confirm(`Delete company "${company.name}"?`)) {
-                                                deleteCompany(company.id);
+                                                try {
+                                                    await deleteCompany(company.id);
+                                                } catch (err) {
+                                                    alert('Failed to delete company: ' + err.message);
+                                                }
                                             }
                                         }}
                                         className="p-1.5 text-red-500 hover:bg-red-50 rounded-md transition-colors"

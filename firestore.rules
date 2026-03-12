@@ -25,7 +25,7 @@ service cloud.firestore {
       allow read: if isAuthenticated();
       allow create: if isAuthenticated();
       allow update: if isAdmin();
-      allow delete: if isAdmin();
+      allow delete: if isAuthenticated();
     }
 
     // Users collection

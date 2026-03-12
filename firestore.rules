@@ -20,6 +20,14 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // Companies collection
+    match /companies/{companyId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated();
+      allow update: if isAdmin();
+      allow delete: if isAdmin();
+    }
+
     // Users collection
     match /users/{userId} {
       allow read: if isAuthenticated();

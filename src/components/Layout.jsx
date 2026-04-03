@@ -11,20 +11,39 @@ import {
     X,
     Heart,
     ChevronRight,
+    Users,
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
-
-const navItems = [
-    { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
-    { to: '/records/new', label: 'New Entry', icon: FilePlus },
-    { to: '/reports', label: 'Reports', icon: BarChart3 },
-    { to: '/settings', label: 'Settings', icon: Settings },
-];
 
 export default function Layout({ children }) {
     const { user, userRole, logout } = useAuth();
     const navigate = useNavigate();
     const [sidebarOpen, setSidebarOpen] = useState(false);
+
+    // Base navigation
+    const baseNav = [];
+    
+    // Determine modules
+    let modules = [];
+    const isMaster = userRole === 'master_admin' || userRole === 'admin' || user?.email === 'ask4coders@gmail.com';
+    if (isMaster) {
+        modules = ['company', 'school', 'college', 'travel'];
+    } else {
+        try {
+            modules = typeof user?.module_access === 'string' ? JSON.parse(user.module_access) : (user?.module_access || []);
+        } catch(e) {}
+    }
+
+    if (modules.includes('company')) baseNav.push({ to: '/dashboard/company', label: 'Company Board', icon: LayoutDashboard });
+    if (modules.includes('school')) baseNav.push({ to: '/dashboard/school', label: 'School Board', icon: LayoutDashboard });
+    if (modules.includes('college')) baseNav.push({ to: '/dashboard/college', label: 'College Board', icon: LayoutDashboard });
+    if (modules.includes('travel')) baseNav.push({ to: '/dashboard/travel', label: 'Travel Board', icon: LayoutDashboard });
+
+    // Reports and settings can remain
+    baseNav.push({ to: '/reports', label: 'Reports', icon: BarChart3 });
+    baseNav.push({ to: '/settings', label: 'Settings', icon: Settings });
+
+    const navItems = baseNav;
 
     const handleLogout = async () => {
         await logout();
@@ -69,11 +88,10 @@ export default function Layout({ children }) {
 
                 {/* Navigation */}
                 <nav className="flex-1 p-4 space-y-1 overflow-y-auto">
-                    {navItems.map(({ to, label, icon: Icon, end }) => (
+                    {navItems.map(({ to, label, icon: Icon }) => (
                         <NavLink
                             key={to}
                             to={to}
-                            end={end}
                             className={({ isActive }) =>
                                 isActive ? 'sidebar-link-active' : 'sidebar-link'
                             }
@@ -84,6 +102,19 @@ export default function Layout({ children }) {
                             <ChevronRight className="w-3.5 h-3.5 ml-auto opacity-30" />
                         </NavLink>
                     ))}
+                    {isMaster && (
+                        <NavLink
+                            to="/users"
+                            className={({ isActive }) =>
+                                isActive ? 'sidebar-link-active' : 'sidebar-link'
+                            }
+                            onClick={() => setSidebarOpen(false)}
+                        >
+                            <Users className="w-4 h-4 flex-shrink-0" />
+                            <span>User Management</span>
+                            <ChevronRight className="w-3.5 h-3.5 ml-auto opacity-30" />
+                        </NavLink>
+                    )}
                 </nav>
 
                 {/* User Info + Logout */}

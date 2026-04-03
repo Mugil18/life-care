@@ -1,17 +1,8 @@
 // src/hooks/useCompanies.js
 import { useState, useEffect } from 'react';
-import {
-    collection,
-    onSnapshot,
-    addDoc,
-    deleteDoc,
-    doc,
-    query,
-    orderBy,
-    serverTimestamp,
-} from 'firebase/firestore';
-import { db } from '../firebase/config';
 import { useAuth } from './useAuth';
+
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
 export function useCompanies() {
     const [companies, setCompanies] = useState([]);
@@ -19,36 +10,45 @@ export function useCompanies() {
     const [error, setError] = useState(null);
     const { user } = useAuth();
 
+    const fetchCompanies = async () => {
+        try {
+            setLoading(true);
+            const response = await fetch(`${API_URL}/companies`);
+            if (!response.ok) throw new Error('Failed to fetch companies');
+            const data = await response.json();
+            setCompanies(data);
+        } catch (err) {
+            setError(err.message);
+        } finally {
+            setLoading(false);
+        }
+    };
+
     useEffect(() => {
-        const q = query(collection(db, 'companies'), orderBy('name', 'asc'));
-        const unsubscribe = onSnapshot(
-            q,
-            (snapshot) => {
-                const data = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
-                setCompanies(data);
-                setLoading(false);
-            },
-            (err) => {
-                console.error('Firestore error (companies):', err);
-                setError(err.message);
-                setLoading(false);
-            }
-        );
-        return () => unsubscribe();
+        fetchCompanies();
     }, []);
 
     const addCompany = async (name) => {
         if (!name || !name.trim()) return;
-        const docRef = await addDoc(collection(db, 'companies'), {
-            name: name.trim(),
-            createdBy: user?.uid || 'unknown',
-            createdAt: serverTimestamp(),
+        const response = await fetch(`${API_URL}/companies`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                name: name.trim(),
+                createdBy: user?.id || 'unknown',
+            }),
         });
-        return docRef;
+        if (!response.ok) throw new Error('Failed to add company');
+        await fetchCompanies();
+        return await response.json();
     };
 
     const deleteCompany = async (id) => {
-        await deleteDoc(doc(db, 'companies', id));
+        const response = await fetch(`${API_URL}/companies/${id}`, {
+            method: 'DELETE',
+        });
+        if (!response.ok) throw new Error('Failed to delete company');
+        await fetchCompanies();
     };
 
     return { companies, loading, error, addCompany, deleteCompany };

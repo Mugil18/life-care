@@ -2,9 +2,9 @@
 import { useState } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import { useCompanies } from '../hooks/useCompanies';
-import { doc, updateDoc } from 'firebase/firestore';
-import { db } from '../firebase/config';
 import { Settings, User, Shield, Info, CheckCircle, Building2, Plus, Trash2 } from 'lucide-react';
+
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
 export default function SettingsPage() {
     const { user, userRole } = useAuth();
@@ -32,7 +32,12 @@ export default function SettingsPage() {
         if (!user) return;
         setSaving(true);
         try {
-            await updateDoc(doc(db, 'users', user.uid), { role });
+            const response = await fetch(`${API_URL}/users/${user.id}/role`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ role }),
+            });
+            if (!response.ok) throw new Error('Failed to update role');
             setSaved(true);
             setTimeout(() => setSaved(false), 3000);
         } catch (e) {
@@ -165,7 +170,6 @@ export default function SettingsPage() {
                     <p><span className="font-medium">Location:</span> Jeddah, Kingdom of Saudi Arabia</p>
                     <p><span className="font-medium">Managed by:</span> ENOQUE Al Arabia</p>
                     <p><span className="font-medium">Version:</span> 1.0.0</p>
-                    <p><span className="font-medium">Tech Stack:</span> React 18 · Firebase · Tailwind CSS · Gemini AI</p>
                 </div>
             </div>
         </div>

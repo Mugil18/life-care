@@ -25,14 +25,7 @@ export default function LoginPage() {
             await login(email, password);
             navigate('/', { replace: true });
         } catch (err) {
-            const code = err.code;
-            if (code === 'auth/user-not-found' || code === 'auth/wrong-password' || code === 'auth/invalid-credential') {
-                setAuthError('Invalid email or password. Please try again.');
-            } else if (code === 'auth/too-many-requests') {
-                setAuthError('Too many failed attempts. Please try again later.');
-            } else {
-                setAuthError('An error occurred. Please try again.');
-            }
+            setAuthError(err.message || 'An error occurred. Please try again.');
         } finally {
             setLoading(false);
         }

@@ -1,14 +1,9 @@
-// src/hooks/useAuth.js
+// src/hooks/useAuth.jsx
 import { createContext, useContext, useEffect, useState } from 'react';
-import {
-    signInWithEmailAndPassword,
-    signOut,
-    onAuthStateChanged,
-} from 'firebase/auth';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
-import { auth, db } from '../firebase/config';
 
 const AuthContext = createContext(null);
+
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
 export function AuthProvider({ children }) {
     const [user, setUser] = useState(null);
@@ -16,44 +11,44 @@ export function AuthProvider({ children }) {
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
-        const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-            if (firebaseUser) {
-                setUser(firebaseUser);
-                try {
-                    const userDoc = await getDoc(doc(db, 'users', firebaseUser.uid));
-                    if (userDoc.exists()) {
-                        setUserRole(userDoc.data().role || 'staff');
-                    } else {
-                        // Create user document if it doesn't exist
-                        await setDoc(doc(db, 'users', firebaseUser.uid), {
-                            email: firebaseUser.email,
-                            displayName: firebaseUser.displayName || firebaseUser.email,
-                            role: 'staff',
-                            createdAt: new Date(),
-                        });
-                        setUserRole('staff');
-                    }
-                } catch (err) {
-                    console.error('Error fetching user role:', err);
-                    setUserRole('staff');
-                }
-            } else {
-                setUser(null);
-                setUserRole(null);
-            }
-            setLoading(false);
-        });
-
-        return () => unsubscribe();
+        // Check for existing token
+        const token = localStorage.getItem('token');
+        const savedUser = localStorage.getItem('user');
+        
+        if (token && savedUser) {
+            const parsedUser = JSON.parse(savedUser);
+            setUser(parsedUser);
+            setUserRole(parsedUser.role || 'staff');
+        }
+        setLoading(false);
     }, []);
 
     const login = async (email, password) => {
-        const result = await signInWithEmailAndPassword(auth, email, password);
-        return result;
+        const response = await fetch(`${API_URL}/auth/login`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email, password }),
+        });
+
+        if (!response.ok) {
+            const error = await response.json();
+            throw new Error(error.error || 'Login failed');
+        }
+
+        const data = await response.json();
+        localStorage.setItem('token', data.token);
+        localStorage.setItem('user', JSON.stringify(data.user));
+        
+        setUser(data.user);
+        setUserRole(data.user.role);
+        return data;
     };
 
     const logout = async () => {
-        await signOut(auth);
+        localStorage.removeItem('token');
+        localStorage.removeItem('user');
+        setUser(null);
+        setUserRole(null);
     };
 
     return (

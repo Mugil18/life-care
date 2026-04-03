@@ -1,95 +1,112 @@
 // src/hooks/useRecords.js
 import { useState, useEffect } from 'react';
-import {
-    collection,
-    onSnapshot,
-    addDoc,
-    updateDoc,
-    deleteDoc,
-    getDoc,
-    doc,
-    query,
-    orderBy,
-    serverTimestamp,
-} from 'firebase/firestore';
-import { db } from '../firebase/config';
 import { useAuth } from './useAuth';
 
-export function useRecords() {
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+
+export function useRecords(currentModuleType = null) {
     const [records, setRecords] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const { user } = useAuth();
 
+    const fetchRecords = async (moduleType = null) => {
+        try {
+            setLoading(true);
+            const query = moduleType ? `?module_type=${moduleType}` : '';
+            const response = await fetch(`${API_URL}/records${query}`);
+            if (!response.ok) throw new Error('Failed to fetch records');
+            const data = await response.json();
+            
+            // Mapper to convert snake_case to camelCase
+            const mapRecord = (r) => ({
+                ...r,
+                results: typeof r.results === 'string' ? JSON.parse(r.results) : r.results,
+                form_data: typeof r.form_data === 'string' ? JSON.parse(r.form_data) : r.form_data,
+                certificateNumber: r.certificate_number,
+                jobDescription: r.job_description,
+                createdBy: r.created_by,
+                createdAt: r.created_at
+            });
+
+            const parsedData = data.map(mapRecord);
+            
+            setRecords(parsedData);
+        } catch (err) {
+            setError(err.message);
+        } finally {
+            setLoading(false);
+        }
+    };
+
     useEffect(() => {
-        const q = query(collection(db, 'records'), orderBy('createdAt', 'desc'));
-        const unsubscribe = onSnapshot(
-            q,
-            (snapshot) => {
-                const data = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
-                setRecords(data);
-                setLoading(false);
-            },
-            (err) => {
-                console.error('Firestore error:', err);
-                setError(err.message);
-                setLoading(false);
-            }
-        );
-        return () => unsubscribe();
-    }, []);
+        fetchRecords(currentModuleType);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [currentModuleType]);
 
     const addRecord = async (data) => {
-        const docRef = await addDoc(collection(db, 'records'), {
-            ...data,
-            createdBy: user?.uid || 'unknown',
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
+        const response = await fetch(`${API_URL}/records`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                ...data,
+                createdBy: user?.id || 'unknown',
+            }),
         });
-        // Audit log
-        await addDoc(collection(db, 'audit_logs'), {
-            action: 'CREATE',
-            recordId: docRef.id,
-            userId: user?.uid,
-            userEmail: user?.email,
-            timestamp: serverTimestamp(),
-        });
-        return docRef;
+        if (!response.ok) {
+            const err = await response.json();
+            throw new Error(err.error || 'Failed to add record');
+        }
+        await fetchRecords(currentModuleType); // Refresh list
+        return await response.json();
     };
 
     const updateRecord = async (id, data) => {
-        const ref = doc(db, 'records', id);
-        await updateDoc(ref, {
-            ...data,
-            updatedAt: serverTimestamp(),
+        const response = await fetch(`${API_URL}/records/${id}`, {
+            method: 'PUT', // Assuming PUT for updates
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data),
         });
-        // Audit log
-        await addDoc(collection(db, 'audit_logs'), {
-            action: 'UPDATE',
-            recordId: id,
-            userId: user?.uid,
-            userEmail: user?.email,
-            timestamp: serverTimestamp(),
-        });
+        if (!response.ok) throw new Error('Failed to update record');
+        await fetchRecords();
     };
 
     const deleteRecord = async (id) => {
-        await deleteDoc(doc(db, 'records', id));
-        // Audit log
-        await addDoc(collection(db, 'audit_logs'), {
-            action: 'DELETE',
-            recordId: id,
-            userId: user?.uid,
-            userEmail: user?.email,
-            timestamp: serverTimestamp(),
+        const response = await fetch(`${API_URL}/records/${id}`, {
+            method: 'DELETE',
         });
+        if (!response.ok) throw new Error('Failed to delete record');
+        await fetchRecords();
     };
 
     const getRecord = async (id) => {
-        const snap = await getDoc(doc(db, 'records', id));
-        if (snap.exists()) return { id: snap.id, ...snap.data() };
-        return null;
+        const response = await fetch(`${API_URL}/records/${id}`);
+        if (!response.ok) return null;
+        const r = await response.json();
+        return {
+            ...r,
+            results: typeof r.results === 'string' ? JSON.parse(r.results) : r.results,
+            form_data: typeof r.form_data === 'string' ? JSON.parse(r.form_data) : r.form_data,
+            certificateNumber: r.certificate_number,
+            jobDescription: r.job_description,
+            createdBy: r.created_by,
+            createdAt: r.created_at
+        };
     };
 
-    return { records, loading, error, addRecord, updateRecord, deleteRecord, getRecord };
+    const getNextCertificateNumber = async () => {
+        const response = await fetch(`${API_URL}/records/next-certificate-number`);
+        if (!response.ok) return 'LC-CERT-472261';
+        const data = await response.json();
+        return data.nextNumber;
+    };
+
+    const getNextEmployeeId = async () => {
+        const response = await fetch(`${API_URL}/records/next-employee-id`);
+        if (!response.ok) return `${Date.now().toString().slice(-10)}`;
+        const data = await response.json();
+        return data.nextId;
+    };
+
+    return { records, loading, error, fetchRecords, addRecord, updateRecord, deleteRecord, getRecord, getNextCertificateNumber, getNextEmployeeId };
 }

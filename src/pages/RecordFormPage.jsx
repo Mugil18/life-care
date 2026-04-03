@@ -21,22 +21,29 @@ export default function RecordFormPage() {
     const { id } = useParams();
     const isEdit = Boolean(id);
     const navigate = useNavigate();
-    const { addRecord, updateRecord, getRecord } = useRecords();
+    const { addRecord, updateRecord, getRecord, getNextCertificateNumber, getNextEmployeeId } = useRecords();
     const { companies } = useCompanies();
     const [loadingRecord, setLoadingRecord] = useState(isEdit);
-    const [saving, setSaving] = useState(false);
+    const [savingRecord, setSavingRecord] = useState(false);
     const [saveError, setSaveError] = useState('');
     const [liveValues, setLiveValues] = useState({});
+
+    const [photoFile, setPhotoFile] = useState(null);
+    const [documentFiles, setDocumentFiles] = useState([]);
+    const [existingPhoto, setExistingPhoto] = useState(null);
+    const [existingDocs, setExistingDocs] = useState([]);
 
     const {
         register,
         handleSubmit,
         reset,
         watch,
+        setValue,
         formState: { errors },
-    } = useForm({ defaultValues: { badge: `LC-${Date.now().toString().slice(-6)}`, certificateNumber: `CERT-${Date.now().toString().slice(-6)}`, results: {}, date: new Date().toISOString().split('T')[0], logoSelection: 'default', fitnessStatus: 'fit', doctorSelection: 'default' } });
+    } = useForm({ defaultValues: { category: 'Corporate Employee', dob: '', badge: '', certificateNumber: '', results: {}, date: new Date().toISOString().split('T')[0], logoSelection: 'default', fitnessStatus: 'fit', doctorSelection: 'nabil' } });
 
     const watchedResults = watch('results');
+    const watchedCategory = watch('category');
 
     useEffect(() => {
         setLiveValues(watchedResults || {});
@@ -51,6 +58,7 @@ export default function RecordFormPage() {
                         badge: rec.badge,
                         certificateNumber: rec.certificateNumber,
                         company: rec.company,
+                        dob: rec.results?.dob || '',
                         age: rec.age,
                         jobDescription: rec.jobDescription,
                         nationality: rec.nationality,
@@ -65,18 +73,54 @@ export default function RecordFormPage() {
                 }
                 setLoadingRecord(false);
             });
+        } else if (!isEdit) {
+            // New record - fetch next cert number and employee id
+            Promise.all([getNextCertificateNumber(), getNextEmployeeId()]).then(([certNum, empId]) => {
+                reset({ ...watch(), certificateNumber: certNum, badge: empId });
+                setLoadingRecord(false);
+            });
         }
     }, [id, isEdit]);
 
     const onSubmit = async (data) => {
-        setSaving(true);
+        setSavingRecord(true);
         setSaveError('');
         try {
+            let photoUrl = existingPhoto;
+            let supportingDocs = [...existingDocs];
+
+            const formData = new FormData();
+            let hasFiles = false;
+            if (photoFile) {
+                formData.append('files', photoFile);
+                hasFiles = true;
+            }
+            if (documentFiles.length > 0) {
+                documentFiles.forEach(f => formData.append('files', f));
+                hasFiles = true;
+            }
+
+            if (hasFiles) {
+                const VITE_API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+                const uploadEndpoint = VITE_API_URL.endsWith('/api') ? VITE_API_URL.replace('/api', '/api/upload') : `${VITE_API_URL}/api/upload`;
+                const res = await fetch(uploadEndpoint, {
+                    method: 'POST',
+                    body: formData
+                });
+                if (!res.ok) throw new Error('Failed to upload files');
+                const { urls } = await res.json();
+                
+                let urlIndex = 0;
+                if (photoFile) photoUrl = urls[urlIndex++];
+                if (documentFiles.length > 0) supportingDocs = [...supportingDocs, ...urls.slice(urlIndex)];
+            }
+
             const payload = {
                 name: data.name,
+                category: data.category,
                 badge: data.badge,
                 certificateNumber: data.certificateNumber || '',
-                company: data.company || '',
+                company: data.company,
                 age: Number(data.age),
                 jobDescription: data.jobDescription,
                 nationality: data.nationality,
@@ -85,18 +129,25 @@ export default function RecordFormPage() {
                 logoSelection: data.logoSelection || 'default',
                 fitnessStatus: data.fitnessStatus || 'fit',
                 doctorSelection: data.doctorSelection || 'default',
-                results: data.results || {},
+                results: { ...data.results, dob: data.dob },
+                photoUrl,
+                supportingDocs
             };
             if (isEdit) {
                 await updateRecord(id, payload);
-                navigate(`/records/${id}`);
             } else {
-                const ref = await addRecord(payload);
-                navigate(`/records/${ref.id}`);
+                await addRecord(payload);
             }
-        } catch (e) {
-            setSaveError(e.message);
-            setSaving(false);
+            navigate('/records');
+        } catch (err) {
+            console.error(err);
+            if (err.message && err.message.includes('409')) {
+                alert('Duplicate Certificate Number or Employee ID detected. Please refresh and try again.');
+            } else {
+                alert('Failed to save record. Please try again.');
+            }
+        } finally {
+            setSavingRecord(false);
         }
     };
 
@@ -106,6 +157,10 @@ export default function RecordFormPage() {
             ...values,
             id: id || 'draft',
             age: Number(values.age),
+            photo_url: existingPhoto,
+            photoFile: photoFile ? URL.createObjectURL(photoFile) : null,
+            supporting_docs: existingDocs,
+            documentFiles: documentFiles.map(f => URL.createObjectURL(f))
         });
     };
 
@@ -211,20 +266,28 @@ export default function RecordFormPage() {
                     </h2>
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                         <div>
+                            <label className="label">Category</label>
+                            <select {...register('category')} className="input-field">
+                                <option value="Corporate Employee">Corporate Employee</option>
+                                <option value="School/College Student">School/College Student</option>
+                                <option value="Travel Passenger">Travel Passenger</option>
+                            </select>
+                        </div>
+                        <div>
                             <label className="label">Full Name <span className="text-red-500">*</span></label>
                             <input
                                 {...register('name', { required: 'Name is required' })}
                                 className={`input-field ${errors.name ? 'border-red-400' : ''}`}
-                                placeholder="Employee full name"
+                                placeholder="Full name"
                             />
                             {errors.name && <p className="text-red-500 text-xs mt-1">{errors.name.message}</p>}
                         </div>
                         <div>
-                            <label className="label">Employee ID <span className="text-red-500">*</span></label>
+                            <label className="label">{watchedCategory === 'Corporate Employee' ? 'Employee ID' : 'ID / Passport'} <span className="text-red-500">*</span></label>
                             <input
-                                {...register('badge', { required: 'Employee ID is required' })}
+                                {...register('badge', { required: 'ID is required' })}
                                 className={`input-field ${errors.badge ? 'border-red-400' : ''}`}
-                                placeholder="e.g. LC-1234"
+                                placeholder="e.g. LC-1234 or A1234567"
                             />
                             {errors.badge && <p className="text-red-500 text-xs mt-1">{errors.badge.message}</p>}
                         </div>
@@ -236,18 +299,30 @@ export default function RecordFormPage() {
                                 placeholder="e.g. CERT-123456"
                             />
                         </div>
-                        <div>
-                            <label className="label">Employee's Company Name</label>
-                            <select
-                                {...register('company')}
-                                className="input-field"
-                            >
-                                <option value="">Select company…</option>
-                                {companies?.map((c) => (
-                                    <option key={c.id} value={c.name}>{c.name}</option>
-                                ))}
-                            </select>
-                        </div>
+                        {watchedCategory === 'Corporate Employee' && (
+                            <>
+                                <div>
+                                    <label className="label">Company Name</label>
+                                    <select
+                                        {...register('company')}
+                                        className="input-field"
+                                    >
+                                        <option value="">Select company…</option>
+                                        {companies?.map((c) => (
+                                            <option key={c.id} value={c.name}>{c.name}</option>
+                                        ))}
+                                    </select>
+                                </div>
+                                <div>
+                                    <label className="label">Job Description</label>
+                                    <input
+                                        {...register('jobDescription')}
+                                        className="input-field"
+                                        placeholder="e.g. Safety Officer"
+                                    />
+                                </div>
+                            </>
+                        )}
                         <div>
                             <label className="label">Check-up Date <span className="text-red-500">*</span></label>
                             <input
@@ -258,22 +333,34 @@ export default function RecordFormPage() {
                             {errors.date && <p className="text-red-500 text-xs mt-1">{errors.date.message}</p>}
                         </div>
                         <div>
+                            <label className="label">Date of Birth</label>
+                            <input
+                                {...register('dob')}
+                                type="date"
+                                className="input-field"
+                                onChange={(e) => {
+                                    setValue('dob', e.target.value);
+                                    const dobDate = new Date(e.target.value);
+                                    if (!isNaN(dobDate)) {
+                                        const today = new Date();
+                                        let age = today.getFullYear() - dobDate.getFullYear();
+                                        const m = today.getMonth() - dobDate.getMonth();
+                                        if (m < 0 || (m === 0 && today.getDate() < dobDate.getDate())) {
+                                            age--;
+                                        }
+                                        setValue('age', age);
+                                    }
+                                }}
+                            />
+                        </div>
+                        <div>
                             <label className="label">Age (years)</label>
                             <input
                                 {...register('age', { min: 0, max: 120 })}
                                 type="number"
-                                min="0"
-                                max="120"
-                                className="input-field"
-                                placeholder="e.g. 35"
-                            />
-                        </div>
-                        <div>
-                            <label className="label">Job Description</label>
-                            <input
-                                {...register('jobDescription')}
-                                className="input-field"
-                                placeholder="e.g. Safety Officer"
+                                readOnly
+                                className="input-field bg-slate-50 cursor-not-allowed text-slate-500"
+                                placeholder="Auto-calculated from DOB"
                             />
                         </div>
                         <div>
@@ -291,6 +378,36 @@ export default function RecordFormPage() {
                                 <option value="default">Default Left/Right Logos</option>
                                 <option value="full">Full Professional Logo</option>
                             </select>
+                        </div>
+                        <div>
+                            <label className="label">Profile Photo (For Certificate)</label>
+                            <input
+                                type="file"
+                                accept="image/*"
+                                onChange={(e) => setPhotoFile(e.target.files[0])}
+                                className="input-field mt-1 text-sm file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-teal-50 file:text-teal-700 hover:file:bg-teal-100"
+                            />
+                            {existingPhoto && !photoFile && <span className="text-xs text-slate-500 mt-1 block">Saved photo exists. Upload new to replace.</span>}
+                        </div>
+                        <div className="md:col-span-2">
+                            <label className="label">Supporting Documents (Max 5 images/PDFs)</label>
+                            <input
+                                type="file"
+                                multiple
+                                accept="image/*,application/pdf"
+                                onChange={(e) => {
+                                    if (e.target.files.length > 5) {
+                                        alert('You can only upload up to 5 files');
+                                        e.target.value = '';
+                                    } else {
+                                        setDocumentFiles(Array.from(e.target.files));
+                                    }
+                                }}
+                                className="input-field mt-1 text-sm file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-teal-50 file:text-teal-700 hover:file:bg-teal-100"
+                            />
+                            {existingDocs.length > 0 && documentFiles.length === 0 && (
+                                <span className="text-xs text-slate-500 mt-1 block">{existingDocs.length} saved document(s). Upload new to replace all.</span>
+                            )}
                         </div>
                         <div>
                             <label className="label">Signing Doctor</label>
@@ -377,8 +494,8 @@ export default function RecordFormPage() {
 
                 {/* Action Bar */}
                 <div className="flex flex-wrap items-center gap-3 pb-8">
-                    <button type="submit" disabled={saving} className="btn-primary">
-                        {saving ? (
+                    <button type="submit" disabled={savingRecord} className="btn-primary">
+                        {savingRecord ? (
                             <>
                                 <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full spinner" />
                                 Saving…

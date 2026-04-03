@@ -1,5 +1,5 @@
 // src/pages/DashboardPage.jsx
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
     FilePlus, Search, Eye, Pencil, FileDown, Trash2,
@@ -11,6 +11,8 @@ import { LAB_TESTS } from '../config/labTests';
 import { getStatus } from '../utils/getStatus';
 import StatusBadge from '../components/StatusBadge';
 import { generatePDF } from '../components/PDFGenerator';
+
+import { useParams } from 'react-router-dom';
 
 const PAGE_SIZE = 20;
 
@@ -43,9 +45,11 @@ function KpiCard({ label, value, icon: Icon, color }) {
 }
 
 export default function DashboardPage() {
-    const { records, loading, error, deleteRecord } = useRecords();
+    const { module: moduleType } = useParams();
+    const { records, loading, error, deleteRecord, fetchRecords } = useRecords(moduleType);
     const { userRole } = useAuth();
     const navigate = useNavigate();
+
     const [search, setSearch] = useState('');
     const [sortField, setSortField] = useState('createdAt');
     const [sortDir, setSortDir] = useState('desc');
@@ -56,24 +60,32 @@ export default function DashboardPage() {
     const thisMonth = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
     const todayStr = today.toISOString().split('T')[0];
 
-    const kpis = useMemo(() => {
-        const total = records.length;
-        const abnormal = records.filter((r) => getAbnormalCount(r) > 0).length;
-        const monthly = records.filter((r) => r.date?.startsWith(thisMonth)).length;
-        const todayCount = records.filter((r) => r.date === todayStr).length;
-        return { total, abnormal, monthly, todayCount };
-    }, [records, thisMonth, todayStr]);
-
     const filtered = useMemo(() => {
+        let baseRecords = records;
+        
+        // Strict safety lock: force module filtering locally just in case backend query hits default records
+        baseRecords = baseRecords.filter(r => {
+            const rModule = r.module_type || 'company';
+            return rModule === moduleType;
+        });
+
         const q = search.toLowerCase();
-        return records.filter(
+        return baseRecords.filter(
             (r) =>
                 r.name?.toLowerCase().includes(q) ||
                 r.badge?.toLowerCase().includes(q) ||
                 r.jobDescription?.toLowerCase().includes(q) ||
                 r.nationality?.toLowerCase().includes(q)
         );
-    }, [records, search]);
+    }, [records, search, moduleType]);
+
+    const kpis = useMemo(() => {
+        const total = filtered.length;
+        const abnormal = filtered.filter((r) => getAbnormalCount(r) > 0).length;
+        const monthly = filtered.filter((r) => r.date?.startsWith(thisMonth)).length;
+        const todayCount = filtered.filter((r) => r.date === todayStr).length;
+        return { total, abnormal, monthly, todayCount };
+    }, [filtered, thisMonth, todayStr]);
 
     const sorted = useMemo(() => {
         return [...filtered].sort((a, b) => {
@@ -131,16 +143,18 @@ export default function DashboardPage() {
             {/* Page Header */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
-                    <h1 className="text-2xl font-bold font-heading text-slate-900">Dashboard</h1>
+                    <h1 className="text-2xl font-bold font-heading text-slate-900 capitalize">{moduleType || 'global'} Dashboard</h1>
                     <p className="text-slate-500 text-sm mt-0.5">Medical check-up records overview</p>
                 </div>
-                <button
-                    onClick={() => navigate('/records/new')}
-                    className="btn-primary"
-                >
-                    <FilePlus className="w-4 h-4" />
-                    New Entry
-                </button>
+                {moduleType && (
+                    <button
+                        onClick={() => navigate(`/records/${moduleType}/new`)}
+                        className="btn-primary"
+                    >
+                        <FilePlus className="w-4 h-4" />
+                        New Entry
+                    </button>
+                )}
             </div>
 
             {/* KPI Cards */}
@@ -207,11 +221,11 @@ export default function DashboardPage() {
                                     const abnCount = getAbnormalCount(record);
                                     const status = getOverallStatus(record);
                                     return (
-                                        <tr key={record.id} className="hover:bg-slate-50/60 transition-colors">
-                                            <td className="px-4 py-3 font-medium text-slate-800">{record.name}</td>
-                                            <td className="px-4 py-3 text-slate-500 font-mono text-xs">{record.badge}</td>
+                                        <tr key={record.id} className="hover:bg-slate-50/60 transition-colors cursor-pointer" onClick={() => navigate(`/records/${record.id}`)}>
+                                            <td className="px-4 py-3 font-medium text-slate-800">{record.name || 'Unknown'}</td>
+                                            <td className="px-4 py-3 text-slate-500 font-mono text-xs">{record.badge || record.form_data?.passportNumber || record.form_data?.studentId || record.form_data?.nationalId || record.form_data?.iqamaNo || '-'}</td>
                                             <td className="px-4 py-3 text-slate-600">{record.age}</td>
-                                            <td className="px-4 py-3 text-slate-500">{record.date}</td>
+                                            <td className="px-4 py-3 text-slate-500">{record.date ? record.date.split('T')[0] : '-'}</td>
                                             <td className="px-4 py-3">
                                                 <div className="flex items-center justify-end gap-1">
                                                     <button
